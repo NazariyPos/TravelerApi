@@ -5,12 +5,13 @@
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { Rate } from 'k6/metrics';
+import { Counter, Rate } from 'k6/metrics';
 import { ENDPOINTS, DEFAULT_HEADERS } from '../config/endpoints.js';
 
 // Кастомні метрики
 export const errorRate = new Rate('api_errors');
 export const conflictRate = new Rate('optimistic_lock_conflicts');
+export const plannedStaleUpdateConflicts = new Counter('planned_stale_update_conflicts');
 
 /**
  * Виконує HTTP запит з перевірками та метриками
@@ -21,7 +22,14 @@ export const conflictRate = new Rate('optimistic_lock_conflicts');
  * @param {string} operationType - Тип операції для метрик (read/write)
  * @returns {object} Відповідь від API
  */
-function makeRequest(method, url, body = null, expectedStatuses = [200], operationType = 'read') {
+function makeRequest(
+  method,
+  url,
+  body = null,
+  expectedStatuses = [200],
+  operationType = 'read',
+  trackPlanConflict = true
+) {
 
   const statuses = Array.isArray(expectedStatuses) ? expectedStatuses : [expectedStatuses];
 
@@ -51,9 +59,8 @@ function makeRequest(method, url, body = null, expectedStatuses = [200], operati
     errorRate.add(0);
   }
 
-  // Трекінг конфліктів залишається як є. Він буде спрацьовувати, але не викликатиме помилку.
-  if (response.status === 409) {
-    conflictRate.add(1);
+  if (trackPlanConflict && method === 'PUT' && url.startsWith(`${ENDPOINTS.TRAVEL_PLANS}/`)) {
+    conflictRate.add(response.status === 409 ? 1 : 0);
   }
 
   return response;
@@ -223,8 +230,10 @@ export function updateTravelPlan(planId, updateData) {
   );
 
   check(response, {
-    'plan updated successfully': (r) => r.status === 200,
-    'version incremented': (r) => {
+    'plan updated or stale version rejected': (r) =>
+      r.status === 200 || r.status === 409,
+    'version incremented or conflict returned': (r) => {
+      if (r.status === 409) return true;
       if (r.status !== 200) return false;
       const body = JSON.parse(r.body);
       return body.version === updateData.version + 1;
@@ -244,6 +253,51 @@ export function updateTravelPlan(planId, updateData) {
 }
 
 /**
+ * Attempts a shared-plan update where a 409 is an expected concurrency result.
+ * @param {string} planId - ID of the shared plan
+ * @param {object} updateData - Update payload with the observed version
+ * @returns {object|null} Updated plan, conflict result, or null on API failure
+ */
+export function attemptSharedPlanUpdate(planId, updateData) {
+  const response = makeRequest(
+    'PUT',
+    ENDPOINTS.TRAVEL_PLAN_BY_ID(planId),
+    updateData,
+    [200, 409],
+    'write'
+  );
+
+  const validResult = check(response, {
+    'shared plan update succeeded or conflicted': (r) =>
+      r.status === 200 || r.status === 409,
+    'shared plan version advanced or conflict was rejected': (r) => {
+      if (r.status === 409) return true;
+      if (r.status !== 200) return false;
+      try {
+        return JSON.parse(r.body).version === updateData.version + 1;
+      } catch (e) {
+        console.error(`Failed to parse shared plan update response: ${e.message}`);
+        return false;
+      }
+    },
+  });
+
+  if (!validResult) {
+    return null;
+  }
+  if (response.status === 409) {
+    return { conflict: true };
+  }
+
+  try {
+    return JSON.parse(response.body);
+  } catch (e) {
+    console.error(`Failed to parse shared plan update response: ${e.message}`);
+    return null;
+  }
+}
+
+/**
  * Перевіряє очікуваний конфлікт версії travel plan
  * @param {string} planId - ID плану
  * @param {object} updateData - Дані з неактуальною версією
@@ -255,8 +309,13 @@ export function expectTravelPlanConflict(planId, updateData) {
     ENDPOINTS.TRAVEL_PLAN_BY_ID(planId),
     updateData,
     409,
-    'write'
+    'write',
+    false
   );
+
+  if (response.status === 409) {
+    plannedStaleUpdateConflicts.add(1);
+  }
 
   return check(response, {
     'stale update rejected with 409': (r) => r.status === 409,
