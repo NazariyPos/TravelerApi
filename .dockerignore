@@ -1,0 +1,29 @@
+# --- Git / env ---
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# --- Local logs / data ---
+logs/
+data/
+*.log
+
+# --- .NET build artifacts ---
+**/bin/
+**/obj/
+**/TestResults/
+
+# --- Tests (k6 запускається з хоста) ---
+tests/
+
+# --- Docs ---
+docs/
+readme.md
+LICENSE
+
+# --- Editor ---
+.vscode/
+.idea/
+*.swp
