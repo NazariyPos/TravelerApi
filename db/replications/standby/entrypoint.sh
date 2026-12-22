@@ -10,9 +10,9 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
   find "$PGDATA" -mindepth 1 -delete
   chown -R postgres:postgres /var/lib/postgresql
   chmod 700 "$PGDATA"
-  gosu postgres pg_basebackup \
-    -d "host=postgres port=5432 user=repuser password=rep_pass application_name=tp_replica" \
-    -D "$PGDATA" -S tp_replica_slot -X stream -c fast -R
+  PGPASSWORD="$REPLICATION_PASSWORD" gosu postgres pg_basebackup \
+    -d "host=postgres port=5432 application_name=tp_replica" \
+    -U "$REPLICATION_USER" -D "$PGDATA" -S tp_replica_slot -X stream -c fast -R
   echo "Base backup completed"
 fi
 

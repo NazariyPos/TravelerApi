@@ -13,6 +13,8 @@ services:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-travel}
       POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+      REPLICATION_USER: ${REPLICATION_USER:?set REPLICATION_USER in .env}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?set REPLICATION_PASSWORD in .env}
     command:
       - "postgres"
       - "-c"
@@ -63,6 +65,9 @@ services:
     restart: unless-stopped
     entrypoint: ["bash", "/usr/local/bin/standby-entrypoint.sh"]
     command: ["postgres"]
+    environment:
+      REPLICATION_USER: ${REPLICATION_USER:?set REPLICATION_USER in .env}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?set REPLICATION_PASSWORD in .env}
     volumes:
       - postgres_replica_data:/var/lib/postgresql
       - ./db/replications/standby/entrypoint.sh:/usr/local/bin/standby-entrypoint.sh:ro
