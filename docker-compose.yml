@@ -30,10 +30,8 @@ services:
       - ./db/migrations:/docker-entrypoint-migrations:ro
       - ./db/replications/primary:/docker-entrypoint-replications:ro
       - ./db/replications/common:/docker-entrypoint-initdb.d:ro
-    ports:
-      - "${DB_PORT:-5432}:5432"
     networks:
-      - travel_planner_network
+      - db_network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-postgres} -d ${DB_NAME:-travelplanner}"]
       interval: 10s
@@ -71,13 +69,11 @@ services:
     volumes:
       - postgres_replica_data:/var/lib/postgresql
       - ./db/replications/standby/entrypoint.sh:/usr/local/bin/standby-entrypoint.sh:ro
-    ports:
-      - "${DB_REPLICA_PORT:-55432}:5432"
     depends_on:
       postgres:
         condition: service_healthy
     networks:
-      - travel_planner_network
+      - db_network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-postgres} -d ${DB_NAME:-travelplanner}"]
       interval: 10s
@@ -123,6 +119,7 @@ services:
         condition: service_healthy
     networks:
       - travel_planner_network
+      - db_network
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://localhost:8080/health"]
       interval: 30s
@@ -154,3 +151,7 @@ volumes:
 networks:
   travel_planner_network:
     driver: bridge
+  # Мережа БД: лише для app та серверів PostgreSQL, без виходу назовні
+  db_network:
+    driver: bridge
+    internal: true
