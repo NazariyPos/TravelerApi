@@ -114,6 +114,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      postgres_sub:
+        condition: service_healthy
     networks:
       - travel_planner_network
     healthcheck:
