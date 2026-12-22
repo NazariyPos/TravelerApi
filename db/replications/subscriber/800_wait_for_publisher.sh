@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+until pg_isready -h postgres -p 5432 -U repuser -d travelplanner; do
+  echo "Publisher not ready, waiting..."
+  sleep 2
+done
+echo "Publisher is ready"
