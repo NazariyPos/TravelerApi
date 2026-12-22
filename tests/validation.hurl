@@ -355,7 +355,8 @@ jsonpath "$.error" exists
 PUT {{host}}/api/locations/00000000-0000-0000-0000-000000000000
 Content-Type: application/json
 {
-  "name": "Ghost Location"
+  "name": "Ghost Location",
+  "version": 1
 }
 
 HTTP 404
