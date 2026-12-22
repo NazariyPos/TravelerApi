@@ -2,7 +2,7 @@ name: travel_planner
 
 services:
   # ---------------------------------------------------------------------------
-  # PostgreSQL — publisher (master)
+  # PostgreSQL — primary (master)
   # ---------------------------------------------------------------------------
   postgres:
     image: postgres:18-alpine
@@ -18,19 +18,15 @@ services:
       - "-c"
       - "listen_addresses=*"
       - "-c"
-      - "wal_level=logical"
+      - "wal_level=replica"
       - "-c"
       - "max_replication_slots=10"
       - "-c"
       - "max_wal_senders=10"
-      - "-c"
-      - "max_logical_replication_workers=4"
-      - "-c"
-      - "max_worker_processes=10"
     volumes:
       - postgres_data:/var/lib/postgresql
       - ./db/migrations:/docker-entrypoint-migrations:ro
-      - ./db/replications/publisher:/docker-entrypoint-replications:ro
+      - ./db/replications/primary:/docker-entrypoint-replications:ro
       - ./db/replications/common:/docker-entrypoint-initdb.d:ro
     ports:
       - "${DB_PORT:-5432}:5432"
@@ -59,22 +55,17 @@ services:
       - no-new-privileges:true
 
   # ---------------------------------------------------------------------------
-  # PostgreSQL — subscriber (slave)
+  # PostgreSQL — standby (slave)
   # ---------------------------------------------------------------------------
   postgres_sub:
     image: postgres:18-alpine
     container_name: travel_planner_replica
     restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${DB_NAME:-travelplanner}
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-travel}
-      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    entrypoint: ["bash", "/usr/local/bin/standby-entrypoint.sh"]
+    command: ["postgres"]
     volumes:
       - postgres_replica_data:/var/lib/postgresql
-      - ./db/migrations:/docker-entrypoint-migrations:ro
-      - ./db/replications/subscriber:/docker-entrypoint-replications:ro
-      - ./db/replications/common:/docker-entrypoint-initdb.d:ro
+      - ./db/replications/standby/entrypoint.sh:/usr/local/bin/standby-entrypoint.sh:ro
     ports:
       - "${DB_REPLICA_PORT:-55432}:5432"
     depends_on:
